@@ -1,0 +1,38 @@
+schema: spec-driven
+
+context: |
+  Project: Oracle Free Tier Creator (`oracle-free-tier-creator`), a Python >= 3.10 CLI tool for automating OCI Always Free instance creation.
+  Language: Write OpenSpec artifacts and prose in Simplified Chinese (while keeping required OpenSpec 2.0 structural headers such as `## Purpose`, `## Requirements`, `### Requirement:`, `#### Scenario:`).
+
+  Product & Safety Constraints:
+  - All configuration and daily management must be achievable via CLI (`init`, `config`, `status`, `dry-run`, `run`) without hand-editing `config.yaml`.
+  - Never auto-select or implicitly populate free-tier instance shapes/specs for the user; specs must be explicitly chosen and confirmed by the user.
+  - Default-safe anti-billing guardrails: `allow_paid` defaults to `false`; always display Oracle's official Always Free docs URL, pre-flight quota check, PAYG reference pricing estimate, stop permanently after 1 instance succeeds per account, and show a red risk warning before re-enabling/running a succeeded account.
+  - All user-facing CLI prompts, config descriptions, logs, and notifications must support Simplified Chinese (`zh`) and English (`en`).
+
+  Explicit Non-Goals (Do Not Implement):
+  - No `cloud-init` / custom `user_data` scripts.
+  - No custom security list / firewall port rules (auto-created security lists expose inbound TCP port 22 only).
+  - Never bypass OCI authentication, API rate limits, or account limits.
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

@@ -1,0 +1,25 @@
+# Python & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+
+# Local runtime config, state, logs, and secrets
+/config.yaml
+/state.json
+logs/
+*.pem
+*.key
+.env
+
+# Local AI agent tool integrations
+.agents/
+.claude/
+
+# OS files
+.DS_Store

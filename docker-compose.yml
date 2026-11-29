@@ -1,0 +1,12 @@
+services:
+  oci-creator:
+    build: .
+    container_name: oci-free-tier-creator
+    restart: unless-stopped
+    volumes:
+      - ./config.yaml:/app/config.yaml
+      - ./state.json:/app/state.json
+      - ./logs:/app/logs
+      - ~/.oci:/root/.oci:ro
+      - ~/.ssh:/root/.ssh:ro
+    command: ["run", "--yes"]
