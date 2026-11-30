@@ -3,6 +3,7 @@
 # https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm
 
 language: zh # zh | en
+timezone: local # local | Asia/Shanghai | UTC
 
 retry:
   interval_seconds: 45
@@ -23,6 +24,7 @@ notifications:
     enabled: false
     bot_token: ""
     chat_id: ""
+    bot_menu_enabled: true
   webhook:
     enabled: false
     url: ""

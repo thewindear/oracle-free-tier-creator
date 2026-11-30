@@ -24,6 +24,7 @@ from oci_creator.config import (
     mask_secret,
     save_config,
     set_config_by_dotpath,
+    validate_timezone,
 )
 from oci_creator.config_meta import get_field_meta
 from oci_creator.i18n import t
@@ -296,6 +297,7 @@ def _print_kv_table(title: str, rows: list[tuple[str, str, str]], lang: str) -> 
 def _global_rows(cfg: AppConfig, lang: str) -> list[tuple[str, str, str]]:
     pairs = [
         ("language", cfg.language),
+        ("timezone", cfg.timezone),
         ("retry.interval_seconds", str(cfg.retry.interval_seconds)),
         ("retry.jitter_seconds", str(cfg.retry.jitter_seconds)),
         ("retry.backoff_base_seconds", str(cfg.retry.backoff_base_seconds)),
@@ -312,6 +314,10 @@ def _global_rows(cfg: AppConfig, lang: str) -> list[tuple[str, str, str]]:
             mask_secret(cfg.notifications.telegram.bot_token),
         ),
         ("notifications.telegram.chat_id", cfg.notifications.telegram.chat_id or "(empty)"),
+        (
+            "notifications.telegram.bot_menu_enabled",
+            str(cfg.notifications.telegram.bot_menu_enabled),
+        ),
         ("notifications.webhook.enabled", str(cfg.notifications.webhook.enabled)),
         ("notifications.webhook.url", mask_secret(cfg.notifications.webhook.url)),
         ("notifications.webhook.headers", _mask_headers(cfg.notifications.webhook.headers)),
@@ -403,6 +409,19 @@ def init(
 
     cfg = AppConfig(language=selected_lang, accounts=accounts)  # type: ignore[arg-type]
 
+    while True:
+        tz_input = Prompt.ask(
+            "统计与日志时区（local 跟随系统，或输入 IANA 时区如 Asia/Shanghai、UTC）"
+            if selected_lang == "zh"
+            else "Timezone for daily stats & logs ('local' or IANA name like Asia/Shanghai / UTC)",
+            default="local",
+        )
+        try:
+            cfg.timezone = validate_timezone(tz_input)
+            break
+        except ValueError as exc:
+            console.print(f"[red]{exc}[/red]")
+
     if Confirm.ask(
         "是否自定义轮询间隔与退避参数？（选 N 使用安全默认值）"
         if selected_lang == "zh"
@@ -421,6 +440,12 @@ def init(
         cfg.notifications.telegram.enabled = True
         cfg.notifications.telegram.bot_token = Prompt.ask("Telegram Bot Token")
         cfg.notifications.telegram.chat_id = Prompt.ask("Telegram Chat ID")
+        cfg.notifications.telegram.bot_menu_enabled = Confirm.ask(
+            "是否开启 Telegram 交互式日志菜单（长轮询，无需开放后端端口）？"
+            if selected_lang == "zh"
+            else "Enable Telegram interactive log menu (long polling, no inbound port needed)?",
+            default=True,
+        )
 
     if Confirm.ask(
         "是否启用 Webhook 通知？" if selected_lang == "zh" else "Enable Webhook notifications?",
@@ -512,6 +537,7 @@ def config_edit(
         if sel == "0":
             editable_keys = [
                 "language",
+                "timezone",
                 "retry.interval_seconds",
                 "retry.jitter_seconds",
                 "retry.backoff_base_seconds",
@@ -525,6 +551,7 @@ def config_edit(
                 "notifications.telegram.enabled",
                 "notifications.telegram.bot_token",
                 "notifications.telegram.chat_id",
+                "notifications.telegram.bot_menu_enabled",
                 "notifications.webhook.enabled",
                 "notifications.webhook.url",
             ]
@@ -813,6 +840,7 @@ def run(
 ) -> None:
     """Start multi-account Always Free instance provisioning."""
     cfg, active_lang = _load_or_exit(config_path, lang)
+    cfg.language = active_lang  # type: ignore[assignment]
     enabled = [a for a in cfg.accounts if a.enabled]
     if not enabled:
         console.print(f"[yellow]{t('no_enabled_accounts', active_lang)}[/yellow]")

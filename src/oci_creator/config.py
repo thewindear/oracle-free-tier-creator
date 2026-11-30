@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import configparser
+from datetime import datetime, timezone as dt_timezone, tzinfo
 from pathlib import Path
 from typing import Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 DEFAULT_CONFIG_PATH = Path("config.yaml")
 DEFAULT_STATE_PATH = Path("state.json")
@@ -95,6 +97,7 @@ class TelegramConfig(BaseModel):
     enabled: bool = False
     bot_token: str = ""
     chat_id: str = ""
+    bot_menu_enabled: bool = True
 
 
 class WebhookConfig(BaseModel):
@@ -112,14 +115,45 @@ class NotificationConfig(BaseModel):
     webhook: WebhookConfig = Field(default_factory=WebhookConfig)
 
 
+def validate_timezone(value: str) -> str:
+    """Validate that a timezone string is 'local' or a valid IANA timezone name."""
+    cleaned = (value or "").strip()
+    if not cleaned or cleaned.lower() == "local":
+        return "local"
+    try:
+        ZoneInfo(cleaned)
+    except (ZoneInfoNotFoundError, KeyError, ValueError) as exc:
+        raise ValueError(
+            f"Invalid timezone '{value}'. Use 'local' or an IANA timezone like 'Asia/Shanghai' or 'UTC'."
+        ) from exc
+    return cleaned
+
+
+def resolve_tz(timezone_name: str = "local") -> tzinfo:
+    """Resolve 'local' or an IANA timezone name to a tzinfo object."""
+    cleaned = (timezone_name or "").strip()
+    if not cleaned or cleaned.lower() == "local":
+        return datetime.now().astimezone().tzinfo or dt_timezone.utc
+    try:
+        return ZoneInfo(cleaned)
+    except (ZoneInfoNotFoundError, KeyError, ValueError):
+        return datetime.now().astimezone().tzinfo or dt_timezone.utc
+
+
 class AppConfig(BaseModel):
     """Top-level application configuration."""
 
     language: Literal["zh", "en"] = "zh"
+    timezone: str = "local"
     retry: RetryConfig = Field(default_factory=RetryConfig)
     guardrails: GuardrailConfig = Field(default_factory=GuardrailConfig)
     notifications: NotificationConfig = Field(default_factory=NotificationConfig)
     accounts: list[AccountConfig] = Field(default_factory=list)
+
+    @field_validator("timezone")
+    @classmethod
+    def _check_timezone(cls, v: str) -> str:
+        return validate_timezone(v)
 
 
 def load_config(path: Path = DEFAULT_CONFIG_PATH) -> AppConfig:

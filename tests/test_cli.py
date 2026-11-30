@@ -177,3 +177,87 @@ def test_run_displays_existing_usage_before_confirmation(tmp_path: Path, monkeyp
     assert res.exit_code == 0
     assert "账号当前已有用量" in res.stdout
     assert "50GB" in res.stdout
+
+
+def test_config_set_and_show_timezone_and_bot_menu(tmp_path: Path) -> None:
+    cfg_path = tmp_path / "config.yaml"
+    _create_two_account_config(cfg_path)
+
+    res_tz = runner.invoke(app, ["config", "set", "timezone", "Asia/Shanghai", "-c", str(cfg_path)])
+    assert res_tz.exit_code == 0
+    assert load_config(cfg_path).timezone == "Asia/Shanghai"
+
+    res_menu = runner.invoke(
+        app,
+        ["config", "set", "notifications.telegram.bot_menu_enabled", "false", "-c", str(cfg_path)],
+    )
+    assert res_menu.exit_code == 0
+    assert load_config(cfg_path).notifications.telegram.bot_menu_enabled is False
+
+    res_bad_tz = runner.invoke(app, ["config", "set", "timezone", "Mars/Olympus", "-c", str(cfg_path)])
+    assert res_bad_tz.exit_code != 0
+
+    res_show = runner.invoke(app, ["config", "show", "-c", str(cfg_path), "--account", "tokyo"])
+    assert res_show.exit_code == 0
+    assert "timezone" in res_show.stdout
+    assert "Asia/Shanghai" in res_show.stdout
+
+
+def test_init_prompts_timezone_with_validation_and_bot_menu(tmp_path: Path, monkeypatch) -> None:
+    from oci_creator import cli as cli_mod
+
+    cfg_path = tmp_path / "config.yaml"
+    monkeypatch.setattr(cli_mod, "fetch_oci_price_catalog", lambda: [])
+    monkeypatch.setattr(cli_mod, "discover_oci_profiles", lambda *_a, **_kw: ["DEFAULT"])
+
+    # Flow:
+    # 1. confirm always free: y
+    # 2. account name: acc1
+    # 3. auth mode: profile
+    # 4. oci_config_file: ~/.oci/config
+    # 5. oci_profile: DEFAULT
+    # 6. compartment/ssh/subnet/ad: Enter defaults (4x "")
+    # 7. target name: arm-2c, shape: VM.Standard.A1.Flex, ocpus: 2, mem: 12, boot: 100, os_name: Canonical Ubuntu, os_ver: 22.04, image_id: auto
+    # 8. add another target: n, add another account: n
+    # 9. timezone: invalid -> Mars/Olympus, then valid -> Asia/Shanghai
+    # 10. customize retry: n
+    # 11. enable telegram: y -> token, chat_id, bot_menu_enabled: y
+    # 12. enable webhook: n
+    inputs = "\n".join(
+        [
+            "y",           # confirm_continue
+            "acc1",        # account name
+            "1",           # auth_mode: profile
+            "~/.oci/config",
+            "DEFAULT",
+            "",            # compartment_id
+            "",            # ssh_public_key_path
+            "",            # subnet_id
+            "",            # availability_domain
+            "1",           # shape: 1=VM.Standard.A1.Flex
+            "2",           # ocpus
+            "12",          # memory
+            "100",         # boot_gb
+            "Canonical Ubuntu",
+            "22.04",
+            "auto",        # image_id
+            "arm-2c",      # target label
+            "n",           # add another target
+            "n",           # add another account
+            "Mars/Olympus",
+            "Asia/Shanghai",
+            "n",           # customize retry
+            "y",           # enable telegram
+            "123:tok",     # bot_token
+            "999888",      # chat_id
+            "y",           # bot_menu_enabled
+            "n",           # enable webhook
+        ]
+    ) + "\n"
+
+    res = runner.invoke(app, ["init", "-c", str(cfg_path), "--lang", "zh"], input=inputs)
+    assert res.exit_code == 0, res.stdout
+    loaded = load_config(cfg_path)
+    assert loaded.timezone == "Asia/Shanghai"
+    assert loaded.notifications.telegram.enabled is True
+    assert loaded.notifications.telegram.bot_menu_enabled is True

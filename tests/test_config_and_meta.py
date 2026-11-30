@@ -12,6 +12,7 @@ from oci_creator.config import (
     TargetConfig,
     load_config,
     mask_secret,
+    resolve_tz,
     save_config,
     set_config_by_dotpath,
 )
@@ -91,3 +92,41 @@ def test_field_meta_includes_webhook_headers_and_inline_auth() -> None:
         assert meta.description("en")
     assert get_field_meta("notifications.webhook.headers").sensitive is True  # type: ignore[union-attr]
     assert get_field_meta("account.fingerprint").sensitive is True  # type: ignore[union-attr]
+
+
+def test_legacy_config_defaults_for_timezone_and_bot_menu(tmp_path: Path) -> None:
+    legacy_yaml = """
+language: zh
+accounts:
+  - name: acc1
+    targets:
+      - name: arm-2c
+        shape: VM.Standard.A1.Flex
+"""
+    cfg_path = tmp_path / "config.yaml"
+    cfg_path.write_text(legacy_yaml, encoding="utf-8")
+    loaded = load_config(cfg_path)
+    assert loaded.timezone == "local"
+    assert loaded.notifications.telegram.bot_menu_enabled is True
+
+
+def test_invalid_timezone_rejected_and_valid_resolved() -> None:
+    cfg = _sample_config()
+    updated = set_config_by_dotpath(cfg, "timezone", "Asia/Shanghai")
+    assert updated.timezone == "Asia/Shanghai"
+    assert str(resolve_tz("Asia/Shanghai")) == "Asia/Shanghai"
+    assert resolve_tz("local") is not None
+
+    with pytest.raises(ValueError):
+        set_config_by_dotpath(cfg, "timezone", "Mars/Olympus")
+
+    updated = set_config_by_dotpath(cfg, "notifications.telegram.bot_menu_enabled", "false")
+    assert updated.notifications.telegram.bot_menu_enabled is False
+
+
+def test_field_meta_includes_timezone_and_bot_menu_enabled() -> None:
+    for key in ("timezone", "notifications.telegram.bot_menu_enabled"):
+        meta = get_field_meta(key)
+        assert meta is not None, f"Missing metadata for {key}"
+        assert meta.description("zh")
+        assert meta.description("en")

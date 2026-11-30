@@ -26,7 +26,8 @@ from oci_creator.oci_client import (
     OciClientWrapper,
     classify_oci_error,
 )
-from oci_creator.state import CreatedInstanceInfo, StateStore
+from oci_creator.state import CreatedInstanceInfo, StateStore, format_combo_key
+from oci_creator.telegram_bot import TelegramBotRunner
 
 logger = logging.getLogger("oci_creator")
 
@@ -120,6 +121,7 @@ class AccountWorker:
         lang = self.config.language
         if not self.account.targets:
             msg = "No targets configured"
+            self.state_store.record_error(self.account.name, "config", msg)
             self.state_store.mark_stopped_error(self.account.name, msg)
             logger.error("[%s] %s", self.account.name, msg)
             return
@@ -134,6 +136,7 @@ class AccountWorker:
         except Exception as exc:
             err = f"Initialization failed: {exc}"
             logger.error("[%s] %s", self.account.name, err)
+            self.state_store.record_error(self.account.name, "init", err)
             self.state_store.mark_stopped_error(self.account.name, err)
             self.notifier.send(
                 t("notify_error_subject", lang, account=self.account.name),
@@ -163,6 +166,7 @@ class AccountWorker:
 
         if not valid_pairs:
             err = "All targets failed guardrail or image resolution checks."
+            self.state_store.record_error(self.account.name, "config", err)
             self.state_store.mark_stopped_error(self.account.name, err)
             self.notifier.send(
                 t("notify_error_subject", lang, account=self.account.name),
@@ -184,6 +188,7 @@ class AccountWorker:
 
             target, ad, image_id = valid_pairs[pair_idx % len(valid_pairs)]
             pair_idx += 1
+            combo_key = format_combo_key(self.account.name, target, ad)
 
             try:
                 result = client.launch_instance(
@@ -193,7 +198,12 @@ class AccountWorker:
                     image_id=image_id,
                     ssh_public_key=ssh_key,
                 )
-                self.state_store.record_attempt(self.account.name, error=None)
+                self.state_store.record_attempt(
+                    self.account.name,
+                    error=None,
+                    combo=combo_key,
+                    timezone_name=self.config.timezone,
+                )
                 info = CreatedInstanceInfo(
                     instance_id=result.instance_id,
                     display_name=result.display_name,
@@ -201,7 +211,7 @@ class AccountWorker:
                     availability_domain=result.availability_domain,
                     public_ip=result.public_ip,
                 )
-                self.state_store.mark_succeeded(self.account.name, info)
+                self.state_store.mark_succeeded(self.account.name, info, combo=combo_key)
                 if self.on_account_succeeded:
                     self.on_account_succeeded(self.account.name)
 
@@ -234,7 +244,17 @@ class AccountWorker:
             except Exception as exc:
                 category = classify_oci_error(exc)
                 err_text = str(exc)
-                attempt_no = self.state_store.record_attempt(self.account.name, error=err_text)
+                self.state_store.record_attempt(
+                    self.account.name,
+                    error=err_text,
+                    combo=combo_key,
+                    timezone_name=self.config.timezone,
+                )
+                day_attempt, total_attempt = self.state_store.get_combo_counts(
+                    self.account.name,
+                    combo_key,
+                    timezone_name=self.config.timezone,
+                )
 
                 if category == ErrorCategory.CAPACITY:
                     rate_limit_streak = 0
@@ -246,7 +266,8 @@ class AccountWorker:
                             account=self.account.name,
                             target=target.name,
                             ad=ad,
-                            attempt=attempt_no,
+                            day_attempt=day_attempt,
+                            total_attempt=total_attempt,
                             delay=delay,
                         )
                     )
@@ -268,7 +289,8 @@ class AccountWorker:
                             account=self.account.name,
                             target=target.name,
                             ad=ad,
-                            attempt=attempt_no,
+                            day_attempt=day_attempt,
+                            total_attempt=total_attempt,
                             streak=rate_limit_streak,
                             delay=delay,
                         )
@@ -286,6 +308,9 @@ class AccountWorker:
                             error=err_text,
                         )
                     )
+                    self.state_store.record_error(
+                        self.account.name, category.value, err_text, combo=combo_key
+                    )
                     self.state_store.mark_stopped_error(self.account.name, err_text)
                     self.notifier.send(
                         t("notify_error_subject", lang, account=self.account.name),
@@ -295,6 +320,9 @@ class AccountWorker:
 
                 else:
                     rate_limit_streak = 0
+                    self.state_store.record_error(
+                        self.account.name, category.value, err_text, combo=combo_key
+                    )
                     delay = retry_cfg.interval_seconds + random.uniform(0, retry_cfg.jitter_seconds)
                     logger.warning(
                         t(
@@ -303,7 +331,8 @@ class AccountWorker:
                             account=self.account.name,
                             target=target.name,
                             ad=ad,
-                            attempt=attempt_no,
+                            day_attempt=day_attempt,
+                            total_attempt=total_attempt,
                             category=category.value,
                             error=err_text,
                             delay=delay,
@@ -321,6 +350,7 @@ def run_accounts(
     state_path: Path = DEFAULT_STATE_PATH,
     stop_event: threading.Event | None = None,
     client_factory: Callable[[AccountConfig], OciClientWrapper] = OciClientWrapper,
+    bot_factory: Callable[..., TelegramBotRunner] = TelegramBotRunner,
 ) -> None:
     """Spawn independent worker threads for all enabled accounts."""
     stop = stop_event or threading.Event()
@@ -356,11 +386,45 @@ def run_accounts(
         threads.append(thread)
         thread.start()
 
+    bot_thread: threading.Thread | None = None
+    tg_cfg = config.notifications.telegram
+    if tg_cfg.enabled and tg_cfg.bot_menu_enabled and tg_cfg.bot_token and tg_cfg.chat_id:
+        bot_runner = bot_factory(
+            bot_token=tg_cfg.bot_token,
+            chat_id=tg_cfg.chat_id,
+            state_store=state_store,
+            lang=config.language,
+            timezone_name=config.timezone,
+            stop_event=stop,
+        )
+        bot_thread = threading.Thread(
+            target=bot_runner.run,
+            name="telegram-bot-menu",
+            daemon=True,
+        )
+        bot_thread.start()
+
+    keepalive_logged = False
     try:
-        while any(t.is_alive() for t in threads):
+        while any(t.is_alive() for t in threads) or (
+            bot_thread is not None and not stop.is_set()
+        ):
+            workers_alive = False
             for t_item in threads:
                 t_item.join(timeout=0.5)
+                if t_item.is_alive():
+                    workers_alive = True
+            if not workers_alive and bot_thread is not None and not stop.is_set():
+                if not keepalive_logged:
+                    logger.info(
+                        "All account workers finished. Telegram Bot interactive menu remains online until stopped."
+                    )
+                    keepalive_logged = True
+                stop.wait(timeout=0.5)
     except KeyboardInterrupt:
         stop.set()
+    finally:
         for t_item in threads:
             t_item.join(timeout=5.0)
+        if bot_thread is not None:
+            bot_thread.join(timeout=2.0)

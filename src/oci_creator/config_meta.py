@@ -31,6 +31,13 @@ FIELD_REGISTRY: dict[str, FieldMeta] = {
         desc_zh="控制 CLI 交互提示、配置说明、日志及消息推送的语言，可选 zh（中文）或 en（英文）。",
         desc_en="Controls CLI prompts, config descriptions, logs, and notifications (zh or en).",
     ),
+    "timezone": FieldMeta(
+        key="timezone",
+        label_zh="统计与日志时区",
+        label_en="Timezone",
+        desc_zh="用于切分每日请求统计与格式化日志时间，默认 local（跟随系统），支持 IANA 时区名如 Asia/Shanghai 或 UTC。",
+        desc_en="Timezone for daily attempt counters and log timestamps. Default 'local' or an IANA name like 'Asia/Shanghai' / 'UTC'.",
+    ),
     "retry.interval_seconds": FieldMeta(
         key="retry.interval_seconds",
         label_zh="基础轮询间隔（秒）",
@@ -122,6 +129,13 @@ FIELD_REGISTRY: dict[str, FieldMeta] = {
         label_en="Telegram Chat ID",
         desc_zh="接收通知的个人或群组 Chat ID。",
         desc_en="Target Telegram user or group chat ID.",
+    ),
+    "notifications.telegram.bot_menu_enabled": FieldMeta(
+        key="notifications.telegram.bot_menu_enabled",
+        label_zh="启用 Telegram 交互菜单",
+        label_en="Enable Telegram Menu",
+        desc_zh="启用 Telegram 通知时同步开启长轮询菜单，无需公网端口即可在 Telegram 查询请求/成功/报错日志。",
+        desc_en="Enable long-polling Telegram interactive menu to query request, success, and error logs without opening inbound ports.",
     ),
     "notifications.webhook.enabled": FieldMeta(
         key="notifications.webhook.enabled",

@@ -246,20 +246,20 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "[{account}] SUCCESS! Created {instance_id} ({shape}) in {ad}, IP={public_ip}",
     },
     "log_capacity": {
-        "zh": "[{account}][{target}][{ad}] 第 {attempt} 次尝试无库存（Out of host capacity），{delay:.1f} 秒后轮转重试。",
-        "en": "[{account}][{target}][{ad}] #{attempt} Out of host capacity. Next try in {delay:.1f}s.",
+        "zh": "[{account}][{target}][{ad}] 今日第 {day_attempt} 次 / 总第 {total_attempt} 次尝试无库存（Out of host capacity），{delay:.1f} 秒后轮转重试。",
+        "en": "[{account}][{target}][{ad}] Today #{day_attempt} / Total #{total_attempt} Out of host capacity. Next try in {delay:.1f}s.",
     },
     "log_rate_limit": {
-        "zh": "[{account}][{target}][{ad}] 第 {attempt} 次尝试触发 429 限流（连续 {streak} 次），退避 {delay:.1f} 秒。",
-        "en": "[{account}][{target}][{ad}] #{attempt} 429 TooManyRequests (streak={streak}). Backing off {delay:.1f}s.",
+        "zh": "[{account}][{target}][{ad}] 今日第 {day_attempt} 次 / 总第 {total_attempt} 次尝试触发 429 限流（连续 {streak} 次），退避 {delay:.1f} 秒。",
+        "en": "[{account}][{target}][{ad}] Today #{day_attempt} / Total #{total_attempt} 429 TooManyRequests (streak={streak}). Backing off {delay:.1f}s.",
     },
     "log_fatal": {
         "zh": "[{account}] 遇到致命错误 ({category})：{error}，已停止该账号。",
         "en": "[{account}] Fatal {category} error: {error}. Stopping account.",
     },
     "log_transient": {
-        "zh": "[{account}][{target}][{ad}] 第 {attempt} 次尝试异常 ({category})：{error}，{delay:.1f} 秒后重试。",
-        "en": "[{account}][{target}][{ad}] #{attempt} {category}: {error}. Retrying in {delay:.1f}s.",
+        "zh": "[{account}][{target}][{ad}] 今日第 {day_attempt} 次 / 总第 {total_attempt} 次尝试异常 ({category})：{error}，{delay:.1f} 秒后重试。",
+        "en": "[{account}][{target}][{ad}] Today #{day_attempt} / Total #{total_attempt} {category}: {error}. Retrying in {delay:.1f}s.",
     },
 }
 
