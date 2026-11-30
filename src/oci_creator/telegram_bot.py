@@ -315,9 +315,15 @@ class TelegramBotRunner:
         stop_event: threading.Event | None = None,
         poll_timeout: int = 15,
         session: requests.Session | None = None,
+        allowed_chat_ids: list[str] | None = None,
     ) -> None:
         self.bot_token = bot_token
         self.chat_id = str(chat_id).strip()
+        self.allowed_chat_ids: set[str] = {
+            str(cid).strip()
+            for cid in ([self.chat_id] + list(allowed_chat_ids or []))
+            if str(cid).strip()
+        }
         self.state_store = state_store
         self.lang = lang
         self.timezone_name = timezone_name
@@ -397,11 +403,13 @@ class TelegramBotRunner:
         self,
         text: str,
         reply_markup: dict[str, Any] | None = None,
+        target_chat_id: str | None = None,
     ) -> None:
+        dest_chat_id = (target_chat_id or self.chat_id).strip()
         chunks = split_telegram_message(text, limit=MAX_MESSAGE_LEN)
         for idx, chunk in enumerate(chunks):
             payload: dict[str, Any] = {
-                "chat_id": self.chat_id,
+                "chat_id": dest_chat_id,
                 "text": chunk,
             }
             if reply_markup is not None and idx == len(chunks) - 1:
@@ -426,64 +434,64 @@ class TelegramBotRunner:
         except Exception as exc:
             logger.warning("Telegram answerCallbackQuery failed: %s", exc)
 
-    def _send_main_menu(self) -> None:
+    def _send_main_menu(self, target_chat_id: str | None = None) -> None:
         text = (
             "请选择要查看的日志类型："
             if self.lang == "zh"
             else "Select a log category from the keyboard below:"
         )
-        self.send_text(text, reply_markup=self._reply_keyboard())
+        self.send_text(text, reply_markup=self._reply_keyboard(), target_chat_id=target_chat_id)
 
-    def _send_apply_submenu(self) -> None:
+    def _send_apply_submenu(self, target_chat_id: str | None = None) -> None:
         text = (
             "📂 申请日志 — 请选择要查看的子菜单："
             if self.lang == "zh"
             else "📂 Apply Logs — choose a view:"
         )
-        self.send_text(text, reply_markup=self._apply_submenu_inline())
+        self.send_text(text, reply_markup=self._apply_submenu_inline(), target_chat_id=target_chat_id)
 
-    def _send_request_summary(self) -> None:
+    def _send_request_summary(self, target_chat_id: str | None = None) -> None:
         accounts = self.state_store.all_accounts()
         text = render_request_summary(accounts, lang=self.lang, timezone_name=self.timezone_name)
-        self.send_text(text, reply_markup=self._request_summary_inline())
+        self.send_text(text, reply_markup=self._request_summary_inline(), target_chat_id=target_chat_id)
 
-    def _send_request_daily_7d(self) -> None:
+    def _send_request_daily_7d(self, target_chat_id: str | None = None) -> None:
         accounts = self.state_store.all_accounts()
         text = render_request_daily_7d(accounts, lang=self.lang, timezone_name=self.timezone_name)
-        self.send_text(text, reply_markup=self._request_daily_inline())
+        self.send_text(text, reply_markup=self._request_daily_inline(), target_chat_id=target_chat_id)
 
-    def _send_success_logs(self) -> None:
+    def _send_success_logs(self, target_chat_id: str | None = None) -> None:
         accounts = self.state_store.all_accounts()
         text = render_success_logs(accounts, lang=self.lang, timezone_name=self.timezone_name)
-        self.send_text(text)
+        self.send_text(text, target_chat_id=target_chat_id)
 
-    def _send_error_logs(self) -> None:
+    def _send_error_logs(self, target_chat_id: str | None = None) -> None:
         accounts = self.state_store.all_accounts()
         text = render_error_logs(accounts, lang=self.lang, timezone_name=self.timezone_name)
-        self.send_text(text)
+        self.send_text(text, target_chat_id=target_chat_id)
 
     def handle_update(self, update: dict[str, Any]) -> None:
-        """Process a single Telegram update dict after strict chat_id authorization."""
+        """Process a single Telegram update dict after strict chat_id whitelist authorization."""
         if "message" in update and isinstance(update["message"], dict):
             msg = update["message"]
             chat_id = str((msg.get("chat") or {}).get("id", "")).strip()
-            if not chat_id or chat_id != self.chat_id:
+            if not chat_id or chat_id not in self.allowed_chat_ids:
                 return
             text = (msg.get("text") or "").strip()
             cmd = text.split()[0].split("@")[0].lower() if text.startswith("/") else ""
 
             if cmd in {"/start", "/menu"}:
-                self._send_main_menu()
+                self._send_main_menu(target_chat_id=chat_id)
             elif cmd == "/requests":
-                self._send_request_summary()
+                self._send_request_summary(target_chat_id=chat_id)
             elif cmd == "/success":
-                self._send_success_logs()
+                self._send_success_logs(target_chat_id=chat_id)
             elif cmd == "/errors":
-                self._send_error_logs()
+                self._send_error_logs(target_chat_id=chat_id)
             elif text in {"📋 申请日志", "申请日志", "📋 Apply Logs", "Apply Logs"}:
-                self._send_apply_submenu()
+                self._send_apply_submenu(target_chat_id=chat_id)
             elif text in {"🚨 报错日志", "报错日志", "🚨 Error Logs", "Error Logs"}:
-                self._send_error_logs()
+                self._send_error_logs(target_chat_id=chat_id)
             return
 
         if "callback_query" in update and isinstance(update["callback_query"], dict):
@@ -491,17 +499,17 @@ class TelegramBotRunner:
             cb_id = str(cb.get("id", ""))
             msg = cb.get("message") or {}
             chat_id = str((msg.get("chat") or {}).get("id", "")).strip()
-            if not chat_id or chat_id != self.chat_id:
+            if not chat_id or chat_id not in self.allowed_chat_ids:
                 return
             data = str(cb.get("data", ""))
             if cb_id:
                 self.answer_callback(cb_id)
             if data == "cb:req_summary":
-                self._send_request_summary()
+                self._send_request_summary(target_chat_id=chat_id)
             elif data == "cb:req_daily_7d":
-                self._send_request_daily_7d()
+                self._send_request_daily_7d(target_chat_id=chat_id)
             elif data == "cb:success_logs":
-                self._send_success_logs()
+                self._send_success_logs(target_chat_id=chat_id)
 
     def poll_once(self) -> None:
         params: dict[str, Any] = {

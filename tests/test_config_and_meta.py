@@ -125,8 +125,25 @@ def test_invalid_timezone_rejected_and_valid_resolved() -> None:
 
 
 def test_field_meta_includes_timezone_and_bot_menu_enabled() -> None:
-    for key in ("timezone", "notifications.telegram.bot_menu_enabled"):
+    for key in (
+        "timezone",
+        "notifications.telegram.bot_menu_enabled",
+        "notifications.telegram.allowed_chat_ids",
+    ):
         meta = get_field_meta(key)
         assert meta is not None, f"Missing metadata for {key}"
         assert meta.description("zh")
         assert meta.description("en")
+
+
+def test_set_config_allowed_chat_ids_comma_separated_and_clear() -> None:
+    cfg = _sample_config()
+    assert cfg.notifications.telegram.allowed_chat_ids == []
+
+    updated = set_config_by_dotpath(
+        cfg, "notifications.telegram.allowed_chat_ids", "111111, 222222"
+    )
+    assert updated.notifications.telegram.allowed_chat_ids == ["111111", "222222"]
+
+    cleared = set_config_by_dotpath(updated, "notifications.telegram.allowed_chat_ids", "none")
+    assert cleared.notifications.telegram.allowed_chat_ids == []

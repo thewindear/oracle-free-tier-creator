@@ -227,3 +227,44 @@ def test_bot_english_menu_commands_buttons_and_reports(tmp_path: Path) -> None:
     bot.handle_update({"message": {"chat": {"id": 12345}, "text": "🚨 Error Logs"}})
     err_text = session.post.call_args_list[-1].kwargs["json"]["text"]
     assert "✅ us-01: No errors" in err_text
+
+
+def test_bot_allows_whitelisted_chat_ids_and_replies_to_sender(tmp_path: Path) -> None:
+    store = StateStore(tmp_path / "state.json")
+    store.record_attempt("us-01", combo="us-01 | VM.Standard.A1.Flex 2C/12G @ AD-1", timezone_name="UTC")
+
+    session = MagicMock()
+    session.post.return_value = _mock_resp()
+    bot = TelegramBotRunner(
+        bot_token="tok",
+        chat_id="12345",
+        allowed_chat_ids=["67890"],
+        state_store=store,
+        lang="zh",
+        timezone_name="UTC",
+        session=session,
+    )
+
+    # Friend in whitelist sends /requests -> reply goes to 67890
+    bot.handle_update({"message": {"chat": {"id": 67890}, "text": "/requests"}})
+    payload = session.post.call_args_list[-1].kwargs["json"]
+    assert payload["chat_id"] == "67890"
+    assert "us-01 | VM.Standard.A1.Flex 2C/12G @ AD-1" in payload["text"]
+
+    # Friend clicks inline callback -> reply goes to 67890
+    bot.handle_update(
+        {
+            "callback_query": {
+                "id": "cb_friend",
+                "data": "cb:req_daily_7d",
+                "message": {"chat": {"id": 67890}},
+            }
+        }
+    )
+    payload_cb = session.post.call_args_list[-1].kwargs["json"]
+    assert payload_cb["chat_id"] == "67890"
+
+    # Stranger 99999 is still blocked
+    count_before = session.post.call_count
+    bot.handle_update({"message": {"chat": {"id": 99999}, "text": "/menu"}})
+    assert session.post.call_count == count_before

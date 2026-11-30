@@ -55,7 +55,10 @@ oci-creator run
   - `⚠️ 曾有报错（已恢复，最近 N 条）`：曾发生瞬时错误但后续已恢复，展示最近 3 条摘要。
   - `❌ 异常停止`：因鉴权、配额或初始化失败停止，展示错误分类、时间与精简错误信息。
 
-> **安全说明**：Bot 严格校验来源 `chat_id`，仅响应 `config.yaml` 中配置的授权会话，忽略其他用户的任何消息或按钮回调。
+> **安全说明**：Bot 严格校验来源 `chat_id`，仅响应 `config.yaml` 中主 `chat_id` 及 `allowed_chat_ids` 白名单内的授权会话，忽略其他用户的任何消息或按钮回调。如需多人私聊共用，可执行：
+> ```bash
+> oci-creator config set notifications.telegram.allowed_chat_ids "好友ChatID1,好友ChatID2"
+> ```
 
 ### 2. 抢占成功推送示例
 

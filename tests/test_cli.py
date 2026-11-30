@@ -202,6 +202,13 @@ def test_config_set_and_show_timezone_and_bot_menu(tmp_path: Path) -> None:
     assert "timezone" in res_show.stdout
     assert "Asia/Shanghai" in res_show.stdout
 
+    res_allow = runner.invoke(
+        app,
+        ["config", "set", "notifications.telegram.allowed_chat_ids", "111111,222222", "-c", str(cfg_path)],
+    )
+    assert res_allow.exit_code == 0
+    assert load_config(cfg_path).notifications.telegram.allowed_chat_ids == ["111111", "222222"]
+
 
 def test_init_prompts_timezone_with_validation_and_bot_menu(tmp_path: Path, monkeypatch) -> None:
     from oci_creator import cli as cli_mod

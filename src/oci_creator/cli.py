@@ -318,6 +318,10 @@ def _global_rows(cfg: AppConfig, lang: str) -> list[tuple[str, str, str]]:
             "notifications.telegram.bot_menu_enabled",
             str(cfg.notifications.telegram.bot_menu_enabled),
         ),
+        (
+            "notifications.telegram.allowed_chat_ids",
+            ", ".join(cfg.notifications.telegram.allowed_chat_ids) or "(empty)",
+        ),
         ("notifications.webhook.enabled", str(cfg.notifications.webhook.enabled)),
         ("notifications.webhook.url", mask_secret(cfg.notifications.webhook.url)),
         ("notifications.webhook.headers", _mask_headers(cfg.notifications.webhook.headers)),
@@ -552,6 +556,7 @@ def config_edit(
                 "notifications.telegram.bot_token",
                 "notifications.telegram.chat_id",
                 "notifications.telegram.bot_menu_enabled",
+                "notifications.telegram.allowed_chat_ids",
                 "notifications.webhook.enabled",
                 "notifications.webhook.url",
             ]

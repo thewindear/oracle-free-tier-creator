@@ -25,6 +25,7 @@ notifications:
     bot_token: ""
     chat_id: ""
     bot_menu_enabled: true
+    allowed_chat_ids: []
   webhook:
     enabled: false
     url: ""

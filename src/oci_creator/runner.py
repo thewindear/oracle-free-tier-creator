@@ -396,6 +396,7 @@ def run_accounts(
             lang=config.language,
             timezone_name=config.timezone,
             stop_event=stop,
+            allowed_chat_ids=tg_cfg.allowed_chat_ids,
         )
         bot_thread = threading.Thread(
             target=bot_runner.run,

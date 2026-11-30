@@ -98,6 +98,7 @@ class TelegramConfig(BaseModel):
     bot_token: str = ""
     chat_id: str = ""
     bot_menu_enabled: bool = True
+    allowed_chat_ids: list[str] = Field(default_factory=list)
 
 
 class WebhookConfig(BaseModel):
@@ -242,7 +243,14 @@ def set_config_by_dotpath(config: AppConfig, dotpath: str, raw_value: str) -> Ap
     elif isinstance(cursor, dict):
         if leaf not in cursor:
             raise KeyError(f"Unknown config key: {dotpath}")
-        cursor[leaf] = coerced
+        if isinstance(cursor[leaf], list):
+            cleaned = raw_value.strip()
+            if not cleaned or cleaned.lower() in {"none", "empty", "[]"}:
+                cursor[leaf] = []
+            else:
+                cursor[leaf] = [item.strip() for item in cleaned.split(",") if item.strip()]
+        else:
+            cursor[leaf] = coerced
     else:
         raise KeyError(f"Cannot set key on non-container: {dotpath}")
 

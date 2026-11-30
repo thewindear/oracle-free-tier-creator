@@ -137,6 +137,13 @@ FIELD_REGISTRY: dict[str, FieldMeta] = {
         desc_zh="启用 Telegram 通知时同步开启长轮询菜单，无需公网端口即可在 Telegram 查询请求/成功/报错日志。",
         desc_en="Enable long-polling Telegram interactive menu to query request, success, and error logs without opening inbound ports.",
     ),
+    "notifications.telegram.allowed_chat_ids": FieldMeta(
+        key="notifications.telegram.allowed_chat_ids",
+        label_zh="Telegram 菜单白名单 Chat IDs",
+        label_en="Allowed Telegram Chat IDs",
+        desc_zh="允许私聊使用 Telegram 交互菜单的额外 Chat ID 列表（CLI 设置时用逗号分隔，如 111,222；留空则仅允许主 chat_id）。",
+        desc_en="Additional Telegram chat IDs allowed to query the bot menu via private chat (comma-separated in CLI, e.g. 111,222).",
+    ),
     "notifications.webhook.enabled": FieldMeta(
         key="notifications.webhook.enabled",
         label_zh="启用 Webhook 通知",
